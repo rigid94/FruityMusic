@@ -2,6 +2,7 @@
 // stations (A, B, and "Dead", which never answers), favourites in memory, and streams that give a sample value of their
 // own (A 1000, B 2000) once "connected" (after 20 reads). Counts opens and closes.
 // GPL-3.0-or-later (see LICENSE).
+#include <time.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,9 +43,10 @@ void inet_playing(const inet_st *s) { if (s) { g_last = *s; g_have_last = 1; } }
 const char *inet_sub(const inet_st *s, char *o, size_t n) { snprintf(o, n, "%s \xc2\xb7 %s", s->cc, s->codec); return o; }
 const source src_inet = { .id = "inet", .name = "Internet radio" };
 
-struct live { char url[256]; long reads; int dead; };
+struct live { char url[256]; long reads; int dead; struct timespec t0; };   // (t0: ready 0.2 s after, read or not, like live.c)
 live *live_open(const char *url, void (*log)(const char *, ...)) {
     live *l = calloc(1, sizeof *l); snprintf(l->url, sizeof l->url, "%s", url); l->dead = strstr(url, "dead") != NULL;
+    clock_gettime(CLOCK_MONOTONIC, &l->t0);
     snprintf(g_fake_last_url, sizeof g_fake_last_url, "%s", url); atomic_fetch_add(&g_fake_opens, 1);
     return l;
 }
@@ -58,7 +60,8 @@ long live_read(live *l, int16_t *out, long n) {
 int live_state(live *l, char *why, int wn) {
     if (l->dead) { snprintf(why, (size_t)wn, "it isn't answering"); return l->reads < 10 ? LIVE_CONNECTING : LIVE_FAILED; }
     if (wn) why[0] = 0;
-    return l->reads < 20 ? LIVE_CONNECTING : LIVE_PLAYING;
+    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
+    return (t.tv_sec - l->t0.tv_sec) + (t.tv_nsec - l->t0.tv_nsec) / 1e9 < 0.2 ? LIVE_CONNECTING : LIVE_PLAYING;
 }
 int live_title(live *l, char *o, int n) {
     if (o && n) snprintf(o, (size_t)n, "%s", !l->dead && l->reads >= 40 ? "Some Artist - Some Song" : "");

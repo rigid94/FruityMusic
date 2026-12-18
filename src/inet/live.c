@@ -456,7 +456,8 @@ long live_read(live *l, int16_t *out, long n) {
 int live_state(live *l, char *why, int wn) {
     pthread_mutex_lock(&l->mu);
     int s = l->state; if (wn) snprintf(why, (size_t)wn, "%s", l->why);
-    if (l->primed) { s = LIVE_PLAYING; if (wn) why[0] = 0; }          // (what is buffered still plays)
+    if (l->primed || (s == LIVE_PLAYING && l->w - l->r >= START)) { s = LIVE_PLAYING; if (wn) why[0] = 0; }   // (what is buffered still plays; ready
+                                                                     // but not read: nobody hears it yet, it plays when they do)
     else if (s == LIVE_PLAYING) s = LIVE_CONNECTING;                  // (filling up)
     if (s == LIVE_CONNECTING && l->dial_t && now_ms() - l->dial_t > SLOW && wn) snprintf(why, (size_t)wn, "it's sending too slowly");   // (a trickle: no stall)
     pthread_mutex_unlock(&l->mu); return s;

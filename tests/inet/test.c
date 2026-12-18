@@ -172,6 +172,13 @@ int main(void) {
     sound("/mp3", "mp3"); sound("/chunked", "mp3"); sound("/aac", "aac"); sound("/ogg", "opus"); sound("/flac", "flac");
     sound("/redir", "mp3"); sound("/list.m3u", "aac"); sound("/list.pls", "mp3"); sound("/hls/master.m3u8", "aac");
 
+    printf("== ready while nobody reads it\n");   // (a car radio that isn't playing it: the phone said "Connecting" for good)
+    { char u[256]; snprintf(u, sizeof u, "http://127.0.0.1:%d/mp3", g_port); live *l = live_open(u, quiet); char why[128]; int st = LIVE_CONNECTING;
+      double t0 = now(); while (now() - t0 < 8 && (st = live_state(l, why, sizeof why)) != LIVE_PLAYING) usleep(20000);
+      printf("/mp3 unread: %s after %.1f s\n", st == LIVE_PLAYING ? "playing" : "not ready", now() - t0);
+      CHECK(st == LIVE_PLAYING, "unread stream never reached playing (state %d: %s)", st, why);
+      live_close(l); }
+
     printf("== song titles\n");
     { run_t r = play("/mp3", 12, 48000 * 8);
       CHECK(r.titles >= 3, "/mp3: %d titles", r.titles);

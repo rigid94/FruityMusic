@@ -2,6 +2,8 @@
 //  - a station picked while a song plays: the song stops, the station plays; nothing of the library opens meanwhile
 //  - next / previous with no favourites: the station plays on (not reopened); with two: they take turns, each within 300 ms
 //  - a station that never answers: it stays on (silence), no song of the library starts in its place, for 2 s
+//  - a station picked while nothing is heard (paused, or a car radio that isn't playing it): its state still reaches
+//    "playing" (the phone said "Connecting" for good)
 //  - not heard (paused) for longer than INET_HOLD: the stream is opened again on play (joined live)
 //  - a song picked: the station ends, that song plays; "inet stop": back to the music; "inet last": the last station
 //  - with no library at all ("empty"): a station still plays, and stop leaves the player idle
@@ -87,10 +89,15 @@ static const char *fm_test_cmd(void) {
         break;
     case 6: if (g_inet && !strcmp(g_ist.name, "Station B") && reads > 0) { g_mark_opens = opens; return go(7, "pause"); }
         break;
-    case 7: if (since() > 1.5) return go(8, "resume");                                       // held 1.5 s > INET_HOLD
+    case 7: if (since() > 0.3) { g_mark_opens = opens; return go(70, "inet pick 1 0"); }      // Station A, picked while paused
+        break;
+    case 70: if (opens > g_mark_opens && since() > 1.5) {                                    // held 1.5 s > INET_HOLD
+            ask("state"); CHECK(!strncmp(g_reply, "1 1 playing\tStation A", 20), "picked while paused: %s", g_reply);
+            CHECK(g_paused, "the pick unpaused");
+            g_mark_opens = atomic_load(&g_fake_opens); return go(8, "resume"); }
         break;
     case 8: if (opens > g_mark_opens) {
-            CHECK(!strcmp(g_fake_last_url, "http://b.test/stream"), "rejoined %s", g_fake_last_url);
+            CHECK(!strcmp(g_fake_last_url, "http://a.test/stream"), "rejoined %s", g_fake_last_url);
             g_mark_lib = g_opens; return go(9, "play 1"); }
         if (since() > 1) { CHECK(0, "not reopened after the hold"); return go(9, "play 1"); }
         break;
@@ -100,7 +107,7 @@ static const char *fm_test_cmd(void) {
             return go(10, "inet last"); }
         break;
     case 10: if (g_inet && reads > 0) {
-            CHECK(!strcmp(g_ist.name, "Station B"), "last: %s", g_ist.name);
+            CHECK(!strcmp(g_ist.name, "Station A"), "last: %s", g_ist.name);
             g_mark_lib = g_opens; return go(11, "inet stop"); }
         break;
     case 11: if (g_opens > g_mark_lib) { CHECK(!g_inet, "still on a station"); return go(12, "stop"); }

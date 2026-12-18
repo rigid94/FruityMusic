@@ -1812,6 +1812,7 @@ static int poll_game(void) {
 // The checks (commands, the game) at most every 20 ms while the queue fills: each one waits on the kernel lock the
 // ring writer keeps busy, and run before every packet they held the fill under the playing rate (gaps in the music).
 static struct { double t0, sum, mx; long n; } g_pollst;   // check time, logged every 30 s
+static void station_tick(int reset);   // (the station's state and song on the phone, while nothing is heard too)
 static int wait_room(void) {
     static double poll_t;
     for (;;) {
@@ -1833,6 +1834,7 @@ static int wait_room(void) {
         }
         static double sv_t; double t = now_s();
         if (t - sv_t >= 5) { sv_t = t; save_resume(0); }
+        if (g_inet && g_lv) station_tick(0);
         if (g_paused) { usleep(20000); continue; }
         { int c; if (g_live_sync && (c = live_join())) return c; }
         g_lastq = pt_buffered();
@@ -2003,9 +2005,21 @@ static void station_open(void) {
     snprintf(g_ist_state, sizeof g_ist_state, "%s", g_lv ? N[0] : N[3]); g_ist_why[0] = 0;
     if (!g_lv) snprintf(g_ist_why, sizeof g_ist_why, "out of memory");
 }
+static void station_tick(int reset) {   // every 0.25 s: the station's state and song, to the log, the wheel and the phone
+    static const char *const N[] = { "connecting", "playing", "again", "failed" };
+    static int seq = -1; static double tick;
+    if (reset) { seq = -1; tick = 0; return; }
+    double t = now_s();
+    if (!g_lv || t - tick < 0.25) return;
+    tick = t; char why[120]; int s = live_state(g_lv, why, sizeof why), q = live_title(g_lv, NULL, 0);
+    if (strcmp(g_ist_state, N[s]) || strcmp(g_ist_why, why) || q != seq) {
+        if (strcmp(g_ist_state, N[s])) L("inet: %s%s%s", N[s], why[0] ? ": " : "", why);
+        snprintf(g_ist_state, sizeof g_ist_state, "%s", N[s]); snprintf(g_ist_why, sizeof g_ist_why, "%s", why);
+        seq = q; station_text();
+    }
+}
 static int play_station(void) {
     static int16_t buf[PKT * 2];
-    static const char *const N[] = { "connecting", "playing", "again", "failed" };
     int cmd = C_NONE;
     g_cur_open = 0;   // (nothing of the music's to resume from meanwhile)
     while (g_inet_go > 0) {
@@ -2015,7 +2029,7 @@ static int play_station(void) {
         station_open();
         if (g_cover) cover_track(&src_inet, g_ist.favicon[0] ? g_ist.favicon : "-", "");
         g_outf = 0; g_lastq = 0;
-        int seq = -1; double tick = 0;
+        station_tick(1);
         station_text();
         if (g_track_notify && pt_active()) notify("\xe2\x99\xaa %s", g_ist.name);
         for (;;) {
@@ -2025,19 +2039,11 @@ static int play_station(void) {
                 if (cmd == C_NEXT || cmd == C_PREV) { g_inet_go = 1; cmd = C_INET; }
                 break;
             }
-            if (now_s() - w0 > INET_HOLD && g_lv) { L("inet: not heard for %.0f s: joining it live again", now_s() - w0); station_open(); seq = -1; }
+            if (now_s() - w0 > INET_HOLD && g_lv) { L("inet: not heard for %.0f s: joining it live again", now_s() - w0); station_open(); station_tick(1); }
             if (g_lv) live_read(g_lv, buf, PKT); else memset(buf, 0, sizeof buf);
             pt_push(buf, PKT);
             g_outf += PKT;
-            double t = now_s();
-            if (g_lv && t - tick >= 0.25) {
-                tick = t; char why[120]; int s = live_state(g_lv, why, sizeof why), q = live_title(g_lv, NULL, 0);
-                if (strcmp(g_ist_state, N[s]) || strcmp(g_ist_why, why) || q != seq) {
-                    if (strcmp(g_ist_state, N[s])) L("inet: %s%s%s", N[s], why[0] ? ": " : "", why);
-                    snprintf(g_ist_state, sizeof g_ist_state, "%s", N[s]); snprintf(g_ist_why, sizeof g_ist_why, "%s", why);
-                    seq = q; station_text();
-                }
-            }
+            station_tick(0);
         }
         live_close(g_lv); g_lv = NULL;
         if (cmd == C_INET && g_inet_go > 0) { pt_flush(); spk_flush(); haptics_flush(); continue; }
