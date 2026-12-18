@@ -7,6 +7,9 @@
 //   1. the old stall pattern (radio-cut-1.log: ~15 gaps over 12 ms a second, the longest 64..110 ms) and stalls of up
 //      to 100 ms on the follower, slow kernel calls of other threads: no late replacement, none of the game's audio
 //   2. the same stalls forced on the writer (the old single loop): late replacements, counted as the mixer heard them
+//   3. one writer stall longer than the ring: lost track of, found again, ours again
+//   4. the game makes the stream again (hadobedo/FruitBasket#15): its header unreadable for 530 ms, then it sits a second
+//      before it plays: nothing of ours goes into its ring until it plays (writing into one being set up crashed GTA VI)
 // Copyright (C) 2026 hadobedo. GPL-3.0-or-later (see LICENSE).
 #define _GNU_SOURCE
 #include <assert.h>
@@ -86,6 +89,9 @@ static void setup(void) {
 
 // ---- the kernel calls (linked with --wrap as on the console: callers reach kwrap.c's __wrap_*, and its __real_* these) ----
 static atomic_int slow_kernel;          // 1: some of the follower's calls take 3 ms inside the lock
+static atomic_int hdr_gone, setting_up; // scenario 4: the header unreadable; the stream being set up (it doesn't play)
+static atomic_long setup_writes;        // our writes into its ring while it was being set up
+static int hits(uint64_t a, size_t n, uint64_t lo, size_t len) { return a < lo + len && a + n > lo; }
 static unsigned rnd(unsigned *s) { *s = *s * 1103515245u + 12345u; return *s >> 8; }
 static void sleep_ms(double ms) { struct timespec t = { (time_t)(ms / 1000), (long)(fmod(ms, 1000) * 1e6) }; nanosleep(&t, NULL); }
 int kernel_proc_copyout(pid_t p, intptr_t a, void *b, size_t n) {
@@ -93,6 +99,7 @@ int kernel_proc_copyout(pid_t p, intptr_t a, void *b, size_t n) {
     if (atomic_load(&slow_kernel) && !strcmp(kwrap_thread_name(), "radio follower")) {
         static unsigned s = 7; if (rnd(&s) % 100 == 0) sleep_ms(3);   // (a big copy: the pool, a station's tracks)
     }
+    if (atomic_load(&hdr_gone) && hits((uint64_t)a, n, HDR, 16)) return -1;
     pthread_mutex_lock(&gm);
     uint8_t *m = at((uint64_t)a, n);
     if (m) memcpy(b, m, n);
@@ -101,6 +108,7 @@ int kernel_proc_copyout(pid_t p, intptr_t a, void *b, size_t n) {
 }
 int kernel_proc_copyin(pid_t p, const void *b, intptr_t a, size_t n) {
     (void)p;
+    if (atomic_load(&setting_up) && hits((uint64_t)a, n, RINGA, SIZE)) atomic_fetch_add(&setup_writes, 1);
     pthread_mutex_lock(&gm);
     uint8_t *m = at((uint64_t)a, n);
     if (m) memcpy(m, b, n);
@@ -172,7 +180,8 @@ static void *game(void *arg) {
         pthread_mutex_lock(&gm);
         uint32_t *h = (uint32_t *)at(HDR, 16);
         uint8_t *ring = at(RINGA, SIZE);
-        if (h[2] >= 1024) {                            // the mixer: one grain
+        if (atomic_load(&setting_up)) ;                // (being made again: it doesn't play yet)
+        else if (h[2] >= 1024) {                       // the mixer: one grain
             int16_t *s = (int16_t *)(ring + h[0]);
             for (int f = 0; f < 256; f++) {
                 int v = s[2 * f];
@@ -340,6 +349,20 @@ int main(int argc, char **argv) {
     printf("  the mixer played %.1f ms of the game's audio; instrument: late %u (%.1f ms), never %u (%.1f ms)\n", heard, c.late, c.late_ms, c.never, c.never_ms);
     assert(c.never == 1 && heard > 90 && fabs(heard - counted) <= 25);   // (250 ms less the 64..144 ms of ours queued)
     assert(atomic_load(&our_frames) > 0.6 * 48000 && pt_active());   // (and ours again after it)
+
+    // 4. the game makes the stream again: header unreadable 530 ms, then a second before it plays
+    printf("passthru stalls: the stream made again (header unreadable 530 ms, then 1 s before it plays)\n");
+    reset_counts(); atomic_store(&setup_writes, 0);
+    atomic_store(&setting_up, 1); atomic_store(&hdr_gone, 1);
+    sleep_ms(530);
+    atomic_store(&hdr_gone, 0);
+    sleep_ms(1000);
+    long sw = atomic_load(&setup_writes);
+    atomic_store(&setting_up, 0);
+    sleep_ms(1000);
+    printf("  writes into its ring while it was set up: %ld; then %.2f s of ours played\n", sw, atomic_load(&our_frames) / 48000.0);
+    assert(sw == 0);
+    assert(atomic_load(&our_frames) > 0.5 * 48000 && pt_active());
 
     atomic_store(&quit, 1);
     pthread_join(g, NULL); pthread_join(p, NULL); pthread_join(o, NULL); pthread_join(tr, NULL);

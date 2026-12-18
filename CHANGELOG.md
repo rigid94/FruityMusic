@@ -9,6 +9,7 @@
 - **Internet radio.** Library > Internet radio plays real stations from the [Radio Browser](https://www.radio-browser.info/) directory on FruityMusic's own spot on the wheel: Popular, Genres, Countries and Search (the PS5 keyboard), with favourites. Previous and Next step through your favourites; picking a song, an album or Up Next goes back to your music. The station's song and logo show on the wheel and in Now Playing
 - A station that drops reconnects by itself and plays silence meanwhile, never one of your songs
 - Plays MP3, AAC / HE-AAC, Ogg Vorbis and Opus, FLAC and HLS streams over HTTP or HTTPS (certificates checked)
+- **Fixed the game crashing when you turn the car radio to FruityMusic's station** (or get in a car playing it): when FruityMusic lost track of the car's radio stream while the game was making it again, it wrote into the new one before the game had finished setting it up. It now waits until that stream plays ([FruitBasket#15](https://github.com/hadobedo/FruitBasket/issues/15))
 
 ## 0.4.1
 
