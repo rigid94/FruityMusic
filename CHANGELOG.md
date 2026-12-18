@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+- **Fixed choppy music in cars.** In a car the game checks between pushes took about 80 ms, and the next check came after only 11 ms of music, so the radio ran short. The time between checks now counts from the end of a check
+- Internet radio buffers more: 3 s before it starts and up to 20 s ahead, so a slow or bursty station rides through
+- A song or station with no cover of its own, but emoji in its name, shows those emoji as its cover. The game's fonts have no emoji, so they are taken out of the text (with a FruitBasket that has `sdk/emoji`; without one, the plain radio picture as before)
+- Internet radio keeps playing through a save load (checked in game)
+
 ## 0.5.1
 
 - **Fixed the game crashing when you turn the car radio to FruityMusic's station** (or get in a car playing it, [FruitBasket#15](https://github.com/hadobedo/FruitBasket/issues/15)). Each chunk of music went into the game in one copy, and the SDK's copy can stall and then write past the end of what it is given: past the car stream's buffer, into the game's decoder. Every copy into the game is now split into pieces that stay inside one page, as FruitBasket's host already does, and the music goes into the game's buffers through its page tables

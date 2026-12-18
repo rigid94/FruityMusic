@@ -33,6 +33,11 @@ SRCS    += src/inet/inet.c $(INET_SRCS)
 # our station on the radio wheel: the SDK's station library (shared with other FruitBasket apps' stations)
 include $(FRUITBASKET)/sdk/station.mk
 SRCS    += $(FB_STATION_SRC)
+# a song or station with no cover but emoji in its name: those as its cover (src/radio/emoji_cover.c), with a FruitBasket
+# that has sdk/emoji (the game's fonts have none); without it, the plain radio picture as before
+-include $(FRUITBASKET)/sdk/emoji.mk
+SRCS    += src/radio/emoji_cover.c $(FB_EMOJI_SRC)
+EMOJI_CFLAGS := $(if $(FB_EMOJI_SRC),-DFM_EMOJI $(FB_EMOJI_CFLAGS))
 # the speaker service: its own payload ELF, run inside SceShellUI (src/spk/service.c), linked in by blob.S
 SPK_ELF := build/spk_service.elf
 HDRS    := $(wildcard src/*.h src/*/*.h) $(FRUITBASKET)/sdk/runtime/fbcode.h $(FRUITBASKET)/sdk/runtime/proto.h $(FRUITBASKET)/sdk/runtime/fbstation.h
@@ -48,7 +53,7 @@ all: $(OUT)
 HOST_CC ?= cc
 # (set before check: its prerequisites are read as the Makefile is)
 NASM := $(shell command -v nasm 2>/dev/null)
-check: build/inet_test build/station_test build/handover_test build/radio_audio_test build/copy_sync_test build/speaker_test build/rumble_test build/haptics_test build/player_test build/parked_test build/passthru_stall_test $(if $(NASM),build/hapcave.bin)
+check: build/inet_test build/station_test build/handover_test build/radio_audio_test build/copy_sync_test build/speaker_test build/rumble_test build/haptics_test build/player_test build/parked_test build/passthru_stall_test $(if $(NASM),build/hapcave.bin) $(if $(FB_EMOJI_SRC),build/emoji_cover_test)
 	./build/inet_test
 	./build/station_test
 	./build/player_test
@@ -60,6 +65,7 @@ check: build/inet_test build/station_test build/handover_test build/radio_audio_
 	./build/copy_sync_test
 	./build/handover_test
 	./build/passthru_stall_test
+	$(if $(FB_EMOJI_SRC),./build/emoji_cover_test)
 
 build/rumble_test: tests/rumble.c src/radio/rumble.c src/radio/rumble.h src/radio/game.h src/radio/rumble_detect.h
 	mkdir -p build
@@ -107,8 +113,8 @@ build/copy_sync_test: tests/copy_sync.c src/radio/play_clock.h src/spk/copy_cloc
 	mkdir -p build
 	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -Werror -o $@ $< -lm
 
-$(OUT): $(SRCS) $(HDRS) $(SPK_ELF) build/libbearssl.a $(FF_PS5)/lib/libavcodec.a Makefile
-	$(CC) $(CFLAGS) -I$(FRUITBASKET)/sdk/runtime $(INET_INC) -I$(FF_PS5)/include -DSPK_ELF='"$(SPK_ELF)"' -o $@ $(SRCS) $(WRAP) $(LIBS)
+$(OUT): $(SRCS) $(HDRS) $(SPK_ELF) build/libbearssl.a $(FF_PS5)/lib/libavcodec.a $(FB_EMOJI_DATA) Makefile
+	$(CC) $(CFLAGS) $(EMOJI_CFLAGS) -I$(FRUITBASKET)/sdk/runtime $(INET_INC) -I$(FF_PS5)/include -DSPK_ELF='"$(SPK_ELF)"' -o $@ $(SRCS) $(WRAP) $(LIBS)
 
 $(SPK_ELF): src/spk/service.c src/spk/proto.h src/spk/mix.h Makefile
 	mkdir -p build
@@ -134,3 +140,8 @@ build/haptics_test: tests/haptics.c src/radio/haptics.c src/radio/haptics.h src/
 build/hapcave.bin: src/radio/hapcave.s
 	mkdir -p build
 	$(NASM) -f bin -o $@ $<
+
+# a cover from a name's emoji (src/radio/emoji_cover.c), when FruitBasket has sdk/emoji
+build/emoji_cover_test: tests/emoji_cover.c src/radio/emoji_cover.c src/radio/emoji_cover.h $(FB_EMOJI_SRC) $(FB_EMOJI_DATA)
+	mkdir -p build
+	$(HOST_CC) -std=c11 -O2 -Wall -Wextra -fsanitize=address,undefined $(EMOJI_CFLAGS) -I$(FRUITBASKET)/sdk/runtime -o $@ tests/emoji_cover.c src/radio/emoji_cover.c $(FB_EMOJI_SRC) -lm

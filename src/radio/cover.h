@@ -3,7 +3,7 @@
 #pragma once
 int  cover_start(void (*log)(const char *fmt, ...));
 struct source;
-void cover_track(const struct source *src, const char *item_id, const char *album_id);   // new track: its picture, else the album's
+void cover_track(const struct source *src, const char *item_id, const char *album_id, const char *name);   // new track: its picture, else the album's, else name's emoji
 void cover_stop(void);
 int  cover_take(unsigned char *bc7);              // 1: a new picture (256x256 BC7, 65,536 bytes) copied to bc7
 void cover_publish(const unsigned char *bc7);    // the picture the phone app shows (COVER_FILE); NULL: none (main thread)

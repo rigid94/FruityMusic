@@ -1811,19 +1811,22 @@ static int poll_game(void) {
 // commands and game while the queue is full or paused; returns a command, or C_NONE when there is room
 // The checks (commands, the game) at most every 20 ms while the queue fills: each one waits on the kernel lock the
 // ring writer keeps busy, and run before every packet they held the fill under the playing rate (gaps in the music).
+// The 20 ms count from the end of a check: in a car a check can take 80 ms, and counted from its start the next one
+// came after a single packet (11 ms of music a check: choppy). Running low (under half the queue), 60 ms of filling.
 static struct { double t0, sum, mx; long n; } g_pollst;   // check time, logged every 30 s
 static void station_tick(int reset);   // (the station's state and song on the phone, while nothing is heard too)
 static int wait_room(void) {
     static double poll_t;
     for (;;) {
         double t0 = now_s();
-        if (pt_buffered() >= HIGH || t0 - poll_t >= 0.02) {
-            poll_t = t0;
+        long qd = pt_buffered();
+        if (qd >= HIGH || t0 - poll_t >= (qd < HIGH / 2 ? 0.06 : 0.02)) {
             int c = poll_cmd();
             if (!c) c = poll_game();
             if (!c) c = bg_poll(1);   // (the library loaded by itself: a picked song found again)
             double d = now_s() - t0;
             g_pollst.sum += d; g_pollst.n++; if (d > g_pollst.mx) g_pollst.mx = d;
+            poll_t = now_s();   // (from its end: see above)
             if (!g_pollst.t0) g_pollst.t0 = t0;
             if (t0 - g_pollst.t0 >= 30) {
                 L("music feed: checks took %.1f ms on average, %.1f ms at most (%ld), queued %.2f s",
@@ -1922,7 +1925,7 @@ static int play(int i) {
     snprintf(g_title, sizeof g_title, "%s", g_t[i].label);
     snprintf(g_artist, sizeof g_artist, "%s", g_t[i].artist);
     snprintf(g_song, sizeof g_song, "%s", g_t[i].title);
-    if (g_cover) cover_track(src, key, g_t[i].album_key);
+    if (g_cover) cover_track(src, key, g_t[i].album_key, g_t[i].label);
     update_label();
     int at0 = g_start_at; g_start_at = 0;
     if (secs > 0 && at0 >= secs) at0 = secs > 2 ? secs - 2 : 0;
@@ -2012,6 +2015,12 @@ static void station_tick(int reset) {   // every 0.25 s: the station's state and
     double t = now_s();
     if (!g_lv || t - tick < 0.25) return;
     tick = t; char why[120]; int s = live_state(g_lv, why, sizeof why), q = live_title(g_lv, NULL, 0);
+    static double st_t; static long st_got = -1;                    // every 30 s: how the station keeps up
+    if (t - st_t >= 30 || st_got < 0) {
+        live_stats ls; live_stat(g_lv, &ls);
+        if (st_got >= 0 && ls.got >= st_got) L("inet: %.1f s buffered, ran dry %ld times, %ld connections lost, %.0f kbit/s in", ls.ahead, ls.dry, ls.drops, (ls.got - st_got) * 8 / 1000.0 / (t - st_t));
+        st_t = t; st_got = ls.got;
+    }
     if (strcmp(g_ist_state, N[s]) || strcmp(g_ist_why, why) || q != seq) {
         if (strcmp(g_ist_state, N[s])) L("inet: %s%s%s", N[s], why[0] ? ": " : "", why);
         snprintf(g_ist_state, sizeof g_ist_state, "%s", N[s]); snprintf(g_ist_why, sizeof g_ist_why, "%s", why);
@@ -2027,7 +2036,7 @@ static int play_station(void) {
         inet_playing(&g_ist);
         char sub[48]; L("inet: %s (%s) %s", g_ist.name, inet_sub(&g_ist, sub, sizeof sub), g_ist.url);
         station_open();
-        if (g_cover) cover_track(&src_inet, g_ist.favicon[0] ? g_ist.favicon : "-", "");
+        if (g_cover) cover_track(&src_inet, g_ist.favicon[0] ? g_ist.favicon : "-", "", g_ist.name);
         g_outf = 0; g_lastq = 0;
         station_tick(1);
         station_text();

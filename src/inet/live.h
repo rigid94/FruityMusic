@@ -14,6 +14,6 @@ long  live_read(live *l, int16_t *out, long n);
 int   live_state(live *l, char *why, int wn);         // why: for AGAIN and FAILED, in plain words
 int   live_title(live *l, char *out, int n);          // the song heard now ("" unknown). Returns a number that changes with it
 void  live_info(live *l, char *out, int n);           // "mp3float 44100 Hz 2 ch"
-typedef struct { long dry, drops; double ahead; } live_stats;   // times it ran dry, connections lost, seconds buffered
+typedef struct { long dry, drops; double ahead; long got; } live_stats;   // times it ran dry, connections lost, seconds buffered, bytes in
 void  live_stat(live *l, live_stats *s);
 int   live_threads(void);       // stations' threads still about (tests)

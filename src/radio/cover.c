@@ -27,10 +27,12 @@
 #define N 256
 
 static void (*g_log)(const char *fmt, ...);
+#include "emoji_cover.h"
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
 #define KEYN 512
+#define NAMEN 400
 static const source *g_want_src;
-static char g_want[KEYN], g_want_album[KEYN];   // the track whose cover is wanted, and its album
+static char g_want[KEYN], g_want_album[KEYN], g_want_name[NAMEN];   // the track whose cover is wanted, and its album
 static int g_seq, g_done_seq;
 static atomic_int g_quit, g_running;
 static pthread_t g_th;
@@ -215,15 +217,16 @@ static void *thread(void *arg) {
     if (kwrap_name) kwrap_name("cover");
     static uint8_t rgba[N * N * 4], bc7[N * N];
     while (!atomic_load(&g_quit)) {
-        static char id[KEYN], album[KEYN]; const source *src; int seq;
+        static char id[KEYN], album[KEYN], name[NAMEN]; const source *src; int seq;
         pthread_mutex_lock(&g_mx);
-        seq = g_seq; src = g_want_src; memcpy(id, g_want, sizeof id); memcpy(album, g_want_album, sizeof album);
+        seq = g_seq; src = g_want_src; memcpy(id, g_want, sizeof id); memcpy(album, g_want_album, sizeof album); memcpy(name, g_want_name, sizeof name);
         pthread_mutex_unlock(&g_mx);
         if (seq != g_done_seq && id[0]) {
             g_done_seq = seq;
             int r = fetch(src, id, album, rgba);
             if (seq != g_seq) continue;                     // already skipped to another track
             if (r == 0) { bc7_encode(rgba, bc7); pic_put(bc7); if (g_log) g_log("cover: album art ready"); }
+            else if (!emoji_cover(name, rgba, N)) { bc7_encode(rgba, bc7); pic_put(bc7); if (g_log) g_log("cover: none for this track (%d): its name's emoji", r); }
             else { pic_put(g_plain); if (g_log) g_log("cover: none for this track (%d): the plain radio picture", r); }
         }
         usleep(100000);
@@ -259,9 +262,10 @@ int cover_start(void (*log)(const char *fmt, ...)) {
     atomic_store(&g_running, 1);
     return 0;
 }
-void cover_track(const source *src, const char *item_id, const char *album_id) {
+void cover_track(const source *src, const char *item_id, const char *album_id, const char *name) {
     pthread_mutex_lock(&g_mx);
     g_want_src = src;
+    snprintf(g_want_name, sizeof g_want_name, "%s", name ? name : "");
     snprintf(g_want, sizeof g_want, "%s", item_id);
     snprintf(g_want_album, sizeof g_want_album, "%s", album_id ? album_id : "");
     g_seq++;

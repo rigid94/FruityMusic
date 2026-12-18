@@ -16,9 +16,9 @@
 #include "web.h"
 
 #define RATE  48000
-#define CAP   (RATE * 8)            // sound kept ahead at most, in frames
-#define START (RATE * 3 / 2)        // sound there must be before it starts
-#define AGAIN (RATE * 3)            // and before it goes on after running dry
+#define CAP   (RATE * 20)           // sound kept ahead at most, in frames (a slow or bursty connection rides on it)
+#define START (RATE * 3)            // sound there must be before it starts
+#define AGAIN (RATE * 5)            // and before it goes on after running dry
 #define STALL 10000                 // ms without a byte: the station is gone
 #define SLOW 15000                  // ms connecting without enough sound: live_state says so
 #define TITLE 192
@@ -213,7 +213,7 @@ static int feed(void *a, uint8_t *o, int n) {        // FFmpeg asks for bytes
     if (l->hls) {
         if (l->piece_at == l->piece_n && !hls_next(l)) return AVERROR_EOF;
         size_t left = l->piece_n - l->piece_at; k = left < (size_t)n ? (int)left : n;
-        memcpy(o, l->piece + l->piece_at, (size_t)k); l->piece_at += (size_t)k; return k;
+        memcpy(o, l->piece + l->piece_at, (size_t)k); l->piece_at += (size_t)k; l->got += k; return k;
     }
     k = sound(l, o, n); l->got += k;
     return k > 0 ? k : AVERROR_EOF;
@@ -464,4 +464,4 @@ int live_state(live *l, char *why, int wn) {
 }
 int live_title(live *l, char *o, int n) { pthread_mutex_lock(&l->mu); int s = l->tseq; snprintf(o, (size_t)n, "%s", l->now); pthread_mutex_unlock(&l->mu); return s; }
 void live_info(live *l, char *o, int n) { pthread_mutex_lock(&l->mu); snprintf(o, (size_t)n, "%s", l->info); pthread_mutex_unlock(&l->mu); }
-void live_stat(live *l, live_stats *s) { pthread_mutex_lock(&l->mu); s->dry = l->dry; s->drops = l->drops; s->ahead = (double)(l->w - l->r) / RATE; pthread_mutex_unlock(&l->mu); }
+void live_stat(live *l, live_stats *s) { pthread_mutex_lock(&l->mu); s->dry = l->dry; s->drops = l->drops; s->ahead = (double)(l->w - l->r) / RATE; s->got = l->got; pthread_mutex_unlock(&l->mu); }   // (got: the thread's, read as it stands)
