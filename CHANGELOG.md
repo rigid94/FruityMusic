@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 - **Internet radio.** Library > Internet radio plays real stations from the [Radio Browser](https://www.radio-browser.info/) directory on FruityMusic's own spot on the wheel: Popular, Genres, Countries and Search (the PS5 keyboard), with favourites. Previous and Next step through your favourites; picking a song, an album or Up Next goes back to your music. The station's song and logo show on the wheel and in Now Playing
 - A station that drops reconnects by itself and plays silence meanwhile, never one of your songs

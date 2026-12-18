@@ -5,7 +5,7 @@
 #ifndef APP_NAME
 #define APP_NAME "FruityMusic"          // the Makefile passes -DAPP_NAME from its APP_NAME variable
 #endif
-#define APP_VERSION "0.4.1"
+#define APP_VERSION "0.5.0"
 
 // Console paths. FruitBasket installs the ELF to /data/fruitbasket/apps/fruityfish_radio/. The data folder was
 // /data/fruityfish in 0.1 and /data/gta6-fm before it: the first one found is moved here at start (OLD_DATA_DIRS).
