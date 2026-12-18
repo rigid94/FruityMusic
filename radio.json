@@ -1,9 +1,9 @@
 {
   "slug": "fruityfish_radio",
   "name": "FruityMusic radio",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Radio on foot and on the DualSense, plus Jellyfin, Plex and local music",
-  "changes": "Fixed the game crashing on a save load with FruityMusic's station on the wheel. Restart the game after updating",
+  "changes": "Internet radio stations on FruityMusic's station (pick them in the phone app's Library). Restart the game after updating",
   "kind": "payload",
   "start": "game",
   "stop": "clean",
