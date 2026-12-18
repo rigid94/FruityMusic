@@ -113,6 +113,13 @@ The rest:
     (import stub call 0x9366E00 at 0xB8ACB9; the job goes in d +0x7960 + i*0x28). Once the job's state (+0x30) is 3
     (0xB8AA5D), the byte count from +0x7974 (0xB8AA95) goes through 0xB8B150 (rdi = d+0x100) and is committed
     (0xB8AB13..0xB8AB40). Committed bytes are already in place; anything past header +4 can be decoded over.
+  - every radio decoder seen on 01.002.001 (radio logs 2026-12-18, several boots): header at d +0x140, ring at d +0x152
+    ([d+0x100]), 30,720 bytes, so it ends at d +0x7952, 14 bytes before the decode jobs at d +0x7960. Bytes written
+    past the ring land on the jobs. The car-radio crash (FruitBasket#15, rip 0xB8ACE9 just past the decode request at
+    0xB8ACB9, audio samples in rax, the same backtrace on every crash) came right after a whole audio chunk went in with
+    one SDK copy, after a 524 ms stall in it. FruitBasket's host notes that copy's pipe fallback runs past the buffer's
+    end (sdk/runtime/host.c, dw_pixels). Copies split into one-page pieces (kwrap.c) and ring writes through the page
+    tables ended the crash (0.6.1 test build, 2026-12-18).
   - right after a commit about 142 ms is queued with 80 ms chunks (radio-cut-1.log, "ahead" on new streams), so a
     chunk is played ~64 ms after its commit: every chunk has to be replaced within that (passthru.c's writer).
 - **Radio mix gain** (`game_radio_duck`, PS5 code and local 1.0.2.1 `audio.rpf` metadata):

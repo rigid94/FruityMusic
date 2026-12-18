@@ -129,6 +129,10 @@ static int code_rw(uint64_t a, void *v, size_t n, int write) {
     return 0;
 }
 
+// Data the radio writer touches every pass (decoder headers and rings), through the page tables too, so the writer
+// never goes through the SDK's cross-process copy and its pipe fallback (kwrap.c; FruitBasket#15).
+int game_phys_rw(uint64_t a, void *v, size_t n, int write) { return code_rw(a, v, n, write); }
+
 // ---- code and data space from phoned (FruitBasket 0.2+, fbcode.h) ----
 // Code blocks come from phoned's pool (rel32 reach to near checked), never from fixed places in the eboot's padding;
 // a new block holds ud2 (0f 0b). Code pages are execute-only: no cave reads data from a code block (data: data_ptr).

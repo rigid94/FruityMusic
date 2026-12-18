@@ -32,6 +32,7 @@ void  game_peek(uint64_t a, int n);
 int   game_mute_hook(int on);          // the TV mute hook in (1) / out (0): 0 ok
 uint64_t game_mute_list_addr(void);
 #define GAME_MUTE_DECODERS 10
+int   game_phys_rw(uint64_t a, void *v, size_t n, int write);   // through the game's page tables (0 ok; -1: not mapped)
 int   game_mute_write(const uint64_t *list);   // GAME_MUTE_DECODERS decoder pointers, zero-filled (0 ok)
 // HD Haptics: our ring added into the game's PadHaptics output (haptics.c fills the ring). In (1) / out (0): 0 ok.
 int   game_haptics_hook(int on);

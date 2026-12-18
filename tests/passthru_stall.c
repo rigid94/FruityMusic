@@ -94,8 +94,12 @@ static atomic_long setup_writes;        // our writes into its ring while it was
 static int hits(uint64_t a, size_t n, uint64_t lo, size_t len) { return a < lo + len && a + n > lo; }
 static unsigned rnd(unsigned *s) { *s = *s * 1103515245u + 12345u; return *s >> 8; }
 static void sleep_ms(double ms) { struct timespec t = { (time_t)(ms / 1000), (long)(fmod(ms, 1000) * 1e6) }; nanosleep(&t, NULL); }
+static int one_page(uint64_t a, const void *l, size_t n) {   // (kwrap.c's pieces: never across a 4 KB page, either side)
+    return !n || ((a & ~0xfffull) == ((a + n - 1) & ~0xfffull) && ((uintptr_t)l & ~(uintptr_t)0xfff) == (((uintptr_t)l + n - 1) & ~(uintptr_t)0xfff));
+}
 int kernel_proc_copyout(pid_t p, intptr_t a, void *b, size_t n) {
     (void)p;
+    assert(one_page((uint64_t)a, b, n));
     if (atomic_load(&slow_kernel) && !strcmp(kwrap_thread_name(), "radio follower")) {
         static unsigned s = 7; if (rnd(&s) % 100 == 0) sleep_ms(3);   // (a big copy: the pool, a station's tracks)
     }
@@ -108,6 +112,7 @@ int kernel_proc_copyout(pid_t p, intptr_t a, void *b, size_t n) {
 }
 int kernel_proc_copyin(pid_t p, const void *b, intptr_t a, size_t n) {
     (void)p;
+    assert(one_page((uint64_t)a, b, n));
     if (atomic_load(&setting_up) && hits((uint64_t)a, n, RINGA, SIZE)) atomic_fetch_add(&setup_writes, 1);
     pthread_mutex_lock(&gm);
     uint8_t *m = at((uint64_t)a, n);
@@ -124,6 +129,7 @@ int kernel_set_vmem_protection(pid_t p, intptr_t a, size_t n, int prot) { (void)
 
 // ---- what passthru.c needs from the rest of the payload ----
 int game_mute_write(const uint64_t *list) { (void)list; return 0; }
+int game_phys_rw(uint64_t a, void *v, size_t n, int w) { (void)a; (void)v; (void)n; (void)w; return -1; }   // (the normal copy)
 int haptics_on(void) { return 1; }
 int haptics_station(void) { return 0; }
 void haptics_flush(void) {}
