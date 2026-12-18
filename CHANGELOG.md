@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+
+- Fixed the game crashing when you turn the car radio to FruityMusic's station (FruitBasket#15)
+
 ## 0.5.1
 
 - Internet radio: a station picked while nobody hears it (a car radio not on FruityMusic, or paused) no longer says Connecting for good
